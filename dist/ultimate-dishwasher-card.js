@@ -3,7 +3,7 @@
  * A custom Lovelace card for Home Assistant
  * Full dishwasher control with status, progress, program selection and buttons
  *
- * Version: 1.0.2
+ * Version: 1.0.3
  */
 
 /* ============================================================
@@ -108,7 +108,11 @@ class UltimateDishwasherCardEditor extends HTMLElement {
         <ha-entity-picker id="status_entity" allow-custom-entity></ha-entity-picker>
       </div>
       <div class="row">
-        <label>Voortgang / Resterende tijd sensor</label>
+        <label>Resterende tijd sensor</label>
+        <ha-entity-picker id="remaining_time_entity" allow-custom-entity></ha-entity-picker>
+      </div>
+      <div class="row">
+        <label>Voortgang sensor (optioneel, 0-100%)</label>
         <ha-entity-picker id="progress_entity" allow-custom-entity></ha-entity-picker>
       </div>
 
@@ -164,13 +168,14 @@ class UltimateDishwasherCardEditor extends HTMLElement {
 
     // --- Wire entity pickers with domain filters ---
     const pickerConfig = {
-      status_entity:    ["sensor"],
-      progress_entity:  ["sensor"],
-      program_entity:   ["select"],
-      start_entity:     ["button"],
-      stop_entity:      ["button"],
-      door_entity:      ["sensor", "binary_sensor"],
-      smart_entity:     ["input_boolean"],
+      status_entity:         ["sensor"],
+      remaining_time_entity: ["sensor"],
+      progress_entity:       ["sensor"],
+      program_entity:        ["select"],
+      start_entity:          ["button"],
+      stop_entity:           ["button"],
+      door_entity:           ["sensor", "binary_sensor"],
+      smart_entity:          ["input_boolean"],
     };
     Object.entries(pickerConfig).forEach(([key, domains]) => {
       const picker = this.shadowRoot.getElementById(key);
@@ -217,7 +222,7 @@ class UltimateDishwasherCardEditor extends HTMLElement {
     if (nameField) nameField.value = this._val("name", "");
 
     [
-      "status_entity", "progress_entity",
+      "status_entity", "remaining_time_entity", "progress_entity",
       "program_entity", "start_entity", "stop_entity",
       "door_entity", "smart_entity",
     ].forEach((key) => {
@@ -267,6 +272,7 @@ class UltimateDishwasherCard extends HTMLElement {
     return {
       name: "Vaatwasser",
       status_entity: "",
+      remaining_time_entity: "",
       progress_entity: "",
       program_entity: "",
       start_entity: "",
@@ -661,43 +667,40 @@ class UltimateDishwasherCard extends HTMLElement {
       this._els.doorLabel.style.display = "none";
     }
 
-    // Progress — auto-detect: number 0-100 = percentage, timestamp = end time, other = remaining text
+    // Progress
     if (isRun) {
       this._els.progressSection.style.display = "";
-      const progressEntity = this._config.progress_entity;
-      const progressObj = progressEntity ? this._hass.states[progressEntity] : null;
 
-      if (progressObj && !["unknown", "unavailable", "none", ""].includes(progressObj.state)) {
-        const numVal = parseFloat(progressObj.state);
+      // Progress bar percentage (optional)
+      const progEntity = this._config.progress_entity;
+      const progObj = progEntity ? this._hass.states[progEntity] : null;
+      if (progObj && !["unknown", "unavailable", "none", ""].includes(progObj.state)) {
+        const pct = Math.round(parseFloat(progObj.state) || 0);
+        this._els.progressBar.style.width = Math.min(100, Math.max(0, pct)) + "%";
+        this._els.progressPct.textContent = pct + "%";
+      } else {
+        // No progress sensor — show full shimmer bar
+        this._els.progressBar.style.width = "100%";
+        this._els.progressPct.textContent = "";
+      }
 
-        if (!isNaN(numVal) && numVal >= 0 && numVal <= 100) {
-          // It's a percentage (0-100)
-          const pct = Math.round(numVal);
-          this._els.progressBar.style.width = pct + "%";
-          this._els.progressPct.textContent = pct + "%";
-          this._els.progressEta.textContent = "";
-        } else {
-          // Try as timestamp / end time
-          this._els.progressBar.style.width = "100%";
-          try {
-            const ts = new Date(progressObj.state);
-            if (!isNaN(ts.getTime())) {
-              const hh = String(ts.getHours()).padStart(2, "0");
-              const mm = String(ts.getMinutes()).padStart(2, "0");
-              this._els.progressPct.textContent = "";
-              this._els.progressEta.innerHTML = `Klaar om <strong>${hh}:${mm}</strong>`;
-            } else {
-              this._els.progressPct.textContent = "";
-              this._els.progressEta.innerHTML = `Resterend: <strong>${progressObj.state}</strong>`;
-            }
-          } catch (e) {
-            this._els.progressPct.textContent = "";
-            this._els.progressEta.innerHTML = `Resterend: <strong>${progressObj.state}</strong>`;
+      // Remaining time / ETA
+      const etaEntity = this._config.remaining_time_entity;
+      const etaObj = etaEntity ? this._hass.states[etaEntity] : null;
+      if (etaObj && !["unknown", "unavailable", "none", ""].includes(etaObj.state)) {
+        try {
+          const ts = new Date(etaObj.state);
+          if (!isNaN(ts.getTime())) {
+            const hh = String(ts.getHours()).padStart(2, "0");
+            const mm = String(ts.getMinutes()).padStart(2, "0");
+            this._els.progressEta.innerHTML = `Klaar om <strong>${hh}:${mm}</strong>`;
+          } else {
+            this._els.progressEta.innerHTML = `Resterend: <strong>${etaObj.state}</strong>`;
           }
+        } catch (e) {
+          this._els.progressEta.innerHTML = `Resterend: <strong>${etaObj.state}</strong>`;
         }
       } else {
-        this._els.progressBar.style.width = "0%";
-        this._els.progressPct.textContent = "";
         this._els.progressEta.textContent = "";
       }
     } else {
@@ -814,7 +817,7 @@ window.customCards.push({
 });
 
 console.info(
-  "%c ULTIMATE-DISHWASHER-CARD %c v1.0.2 ",
+  "%c ULTIMATE-DISHWASHER-CARD %c v1.0.3 ",
   "color:#fff;background:#026FA1;font-weight:bold;padding:2px 6px;border-radius:4px 0 0 4px;",
   "color:#026FA1;background:#f0f0f0;font-weight:bold;padding:2px 6px;border-radius:0 4px 4px 0;"
 );
