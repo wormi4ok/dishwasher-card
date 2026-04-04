@@ -1,0 +1,758 @@
+/**
+ * Ultimate Dishwasher Card
+ * A custom Lovelace card for Home Assistant
+ * Full dishwasher control with status, progress, program selection and buttons
+ *
+ * Version: 1.0.0
+ */
+
+/* ============================================================
+   STATUS LABELS
+   ============================================================ */
+const DW_STATUS = {
+  inactive:       "Uit",
+  ready:          "Klaar om te starten",
+  delayedstart:   "Uitgesteld",
+  run:            "Bezig",
+  pause:          "Gepauzeerd",
+  actionrequired: "Actie vereist",
+  finished:       "Gereed",
+  error:          "Fout",
+  aborting:       "Afbreken",
+};
+
+/* ============================================================
+   EDITOR
+   ============================================================ */
+class UltimateDishwasherCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this._config = {};
+    this._hass = null;
+    this._rendered = false;
+    this.attachShadow({ mode: "open" });
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._rendered) {
+      this._buildDOM();
+    } else {
+      this.shadowRoot.querySelectorAll("ha-entity-picker").forEach((p) => (p.hass = hass));
+    }
+  }
+
+  setConfig(config) {
+    this._config = { ...config };
+    if (this._rendered) this._updateValues();
+  }
+
+  _val(key, fallback) {
+    return this._config[key] !== undefined ? this._config[key] : (fallback !== undefined ? fallback : "");
+  }
+
+  _buildDOM() {
+    if (!this._hass) return;
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display:block; }
+        .row { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+        .row.hidden { display:none; }
+        label { font-size:13px; font-weight:500; color:var(--primary-text-color); }
+        ha-entity-picker, ha-textfield { display:block; width:100%; }
+        .section-title {
+          font-size:12px; font-weight:700; color:var(--primary-text-color);
+          text-transform:uppercase; letter-spacing:0.05em;
+          margin:12px 0 4px; opacity:0.6;
+        }
+        .toggle-row {
+          display:flex; align-items:center; gap:12px;
+          margin-bottom:14px; padding:10px 12px;
+          background: var(--card-background-color, #1c1c1c);
+          border:1px solid var(--divider-color, #333);
+          border-radius:10px; cursor:pointer;
+        }
+        .toggle-row label { flex:1; margin:0; cursor:pointer; }
+        .toggle-switch {
+          position:relative; width:42px; height:24px; flex-shrink:0;
+        }
+        .toggle-switch input { opacity:0; width:0; height:0; position:absolute; }
+        .toggle-slider {
+          position:absolute; cursor:pointer; inset:0;
+          background:rgba(255,255,255,0.15); border-radius:12px;
+          transition:background .2s;
+        }
+        .toggle-slider:before {
+          content:""; position:absolute; height:18px; width:18px;
+          left:3px; bottom:3px; background:#fff; border-radius:50%;
+          transition:transform .2s;
+        }
+        .toggle-switch input:checked + .toggle-slider {
+          background: var(--primary-color, #03a9f4);
+        }
+        .toggle-switch input:checked + .toggle-slider:before {
+          transform: translateX(18px);
+        }
+      </style>
+
+      <div class="row">
+        <label>Naam</label>
+        <ha-textfield id="name" placeholder="Bijv. Vaatwasser"></ha-textfield>
+      </div>
+
+      <div class="section-title">Sensoren</div>
+
+      <div class="row">
+        <label>Status sensor</label>
+        <ha-entity-picker id="status_entity" allow-custom-entity></ha-entity-picker>
+      </div>
+      <div class="row">
+        <label>Voortgang sensor</label>
+        <ha-entity-picker id="progress_entity" allow-custom-entity></ha-entity-picker>
+      </div>
+      <div class="row">
+        <label>Resterende tijd sensor</label>
+        <ha-entity-picker id="remaining_time_entity" allow-custom-entity></ha-entity-picker>
+      </div>
+
+      <div class="section-title">Bediening</div>
+
+      <div class="row">
+        <label>Programma selector (select entity)</label>
+        <ha-entity-picker id="program_entity" allow-custom-entity></ha-entity-picker>
+      </div>
+      <div class="row">
+        <label>Start / Pauze knop</label>
+        <ha-entity-picker id="start_entity" allow-custom-entity></ha-entity-picker>
+      </div>
+      <div class="row">
+        <label>Stop knop</label>
+        <ha-entity-picker id="stop_entity" allow-custom-entity></ha-entity-picker>
+      </div>
+
+      <div class="section-title">Optioneel</div>
+
+      <div class="toggle-row" id="toggleDoorRow">
+        <label>Klep / deur sensor</label>
+        <div class="toggle-switch">
+          <input type="checkbox" id="show_door">
+          <span class="toggle-slider"></span>
+        </div>
+      </div>
+      <div class="row" id="row-door">
+        <label>Klep sensor</label>
+        <ha-entity-picker id="door_entity" allow-custom-entity></ha-entity-picker>
+      </div>
+
+      <div class="toggle-row" id="toggleSmartRow">
+        <label>Slimme sturing knop</label>
+        <div class="toggle-switch">
+          <input type="checkbox" id="show_smart">
+          <span class="toggle-slider"></span>
+        </div>
+      </div>
+      <div class="row" id="row-smart">
+        <label>Slim schakelen entity (input_boolean)</label>
+        <ha-entity-picker id="smart_entity" allow-custom-entity></ha-entity-picker>
+      </div>
+    `;
+
+    // --- Wire text field ---
+    const nameField = this.shadowRoot.getElementById("name");
+    nameField.value = this._val("name", "");
+    nameField.addEventListener("change", (ev) => {
+      this._config = { ...this._config, name: ev.target.value };
+      this._fireChanged();
+    });
+
+    // --- Wire entity pickers ---
+    const pickers = [
+      "status_entity", "progress_entity", "remaining_time_entity",
+      "program_entity", "start_entity", "stop_entity",
+      "door_entity", "smart_entity",
+    ];
+    pickers.forEach((key) => {
+      const picker = this.shadowRoot.getElementById(key);
+      picker.hass = this._hass;
+      picker.value = this._val(key);
+      picker.includeDomains = ["sensor", "select", "button", "input_boolean", "binary_sensor"];
+      picker.addEventListener("value-changed", (ev) => {
+        if (ev.detail.value !== this._val(key)) {
+          this._config = { ...this._config, [key]: ev.detail.value };
+          this._fireChanged();
+        }
+      });
+    });
+
+    // --- Wire toggles ---
+    this._wireToggle("show_door", "toggleDoorRow", "row-door");
+    this._wireToggle("show_smart", "toggleSmartRow", "row-smart");
+
+    this._rendered = true;
+  }
+
+  _wireToggle(configKey, rowId, targetRowId) {
+    const toggle = this.shadowRoot.getElementById(configKey);
+    const row = this.shadowRoot.getElementById(rowId);
+    const targetRow = this.shadowRoot.getElementById(targetRowId);
+
+    toggle.checked = this._val(configKey, false);
+    targetRow.classList.toggle("hidden", !toggle.checked);
+
+    row.addEventListener("click", (e) => {
+      if (e.target === toggle) return;
+      toggle.checked = !toggle.checked;
+      toggle.dispatchEvent(new Event("change"));
+    });
+    toggle.addEventListener("change", () => {
+      this._config = { ...this._config, [configKey]: toggle.checked };
+      targetRow.classList.toggle("hidden", !toggle.checked);
+      this._fireChanged();
+    });
+  }
+
+  _updateValues() {
+    const nameField = this.shadowRoot.getElementById("name");
+    if (nameField) nameField.value = this._val("name", "");
+
+    [
+      "status_entity", "progress_entity", "remaining_time_entity",
+      "program_entity", "start_entity", "stop_entity",
+      "door_entity", "smart_entity",
+    ].forEach((key) => {
+      const p = this.shadowRoot.getElementById(key);
+      if (p) p.value = this._val(key);
+    });
+
+    ["show_door", "show_smart"].forEach((key) => {
+      const t = this.shadowRoot.getElementById(key);
+      if (t) t.checked = this._val(key, false);
+    });
+
+    const doorRow = this.shadowRoot.getElementById("row-door");
+    if (doorRow) doorRow.classList.toggle("hidden", !this._val("show_door", false));
+    const smartRow = this.shadowRoot.getElementById("row-smart");
+    if (smartRow) smartRow.classList.toggle("hidden", !this._val("show_smart", false));
+  }
+
+  _fireChanged() {
+    this.dispatchEvent(
+      new CustomEvent("config-changed", {
+        detail: { config: this._config },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+}
+customElements.define("ultimate-dishwasher-card-editor", UltimateDishwasherCardEditor);
+
+/* ============================================================
+   MAIN CARD
+   ============================================================ */
+class UltimateDishwasherCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+    this._hass = null;
+  }
+
+  static getConfigElement() {
+    return document.createElement("ultimate-dishwasher-card-editor");
+  }
+
+  static getStubConfig() {
+    return {
+      name: "Vaatwasser",
+      status_entity: "",
+      progress_entity: "",
+      remaining_time_entity: "",
+      program_entity: "",
+      start_entity: "",
+      stop_entity: "",
+      show_door: false,
+      door_entity: "",
+      show_smart: false,
+      smart_entity: "",
+    };
+  }
+
+  setConfig(config) {
+    this._config = { ...config };
+    this._buildStructure();
+    if (this._hass) this._update();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._update();
+  }
+
+  getCardSize() {
+    return 3;
+  }
+
+  /* --- Build DOM once --- */
+  _buildStructure() {
+    const showDoor = this._config.show_door || false;
+    const showSmart = this._config.show_smart || false;
+
+    this.shadowRoot.innerHTML = `
+      <ha-card>
+        <div class="dw">
+          <!-- HEADER -->
+          <div class="dw-top">
+            <div class="dw-iconwrap">
+              <div class="dw-icon-bg" id="iconBg">
+                <ha-icon icon="mdi:dishwasher" style="--mdc-icon-size:26px;color:inherit;display:block;"></ha-icon>
+              </div>
+              <div class="dw-ring" id="ring1" style="display:none;"></div>
+              <div class="dw-ring dw-ring2" id="ring2" style="display:none;"></div>
+            </div>
+            <div class="dw-info">
+              <span class="dw-name" id="cardName">Vaatwasser</span>
+              <span class="dw-st" id="statusLabel">--</span>
+              <span class="dw-deur" id="doorLabel" style="display:${showDoor ? "" : "none"};">--</span>
+            </div>
+          </div>
+
+          <!-- PROGRESS -->
+          <div class="dw-progress" id="progressSection" style="display:none;">
+            <div class="dw-bar-bg">
+              <div class="dw-bar" id="progressBar" style="width:0%;"></div>
+            </div>
+            <div class="dw-barrow">
+              <span class="dw-pct" id="progressPct">0%</span>
+              <span class="dw-eta" id="progressEta"></span>
+            </div>
+          </div>
+
+          <!-- PROGRAM SELECT -->
+          <div class="dw-selrow" id="programRow">
+            <ha-icon icon="mdi:tune-variant" style="--mdc-icon-size:14px;color:rgba(255,255,255,0.4);flex-shrink:0;"></ha-icon>
+            <select class="dw-sel" id="programSelect"></select>
+            <ha-icon icon="mdi:chevron-down" style="--mdc-icon-size:13px;color:rgba(255,255,255,0.28);flex-shrink:0;pointer-events:none;"></ha-icon>
+          </div>
+
+          <!-- BUTTONS -->
+          <div class="dw-btns" id="buttonsRow">
+            <button class="dw-btn dw-smart" id="btnSmart" style="display:${showSmart ? "" : "none"};">
+              <ha-icon icon="mdi:lightning-bolt" style="--mdc-icon-size:14px;display:block;margin-bottom:2px;color:inherit;"></ha-icon>
+              Slim
+            </button>
+            <button class="dw-btn dw-start" id="btnStart">
+              <ha-icon icon="mdi:play" style="--mdc-icon-size:14px;display:block;margin-bottom:2px;color:inherit;"></ha-icon>
+              Start
+            </button>
+            <button class="dw-btn dw-stop" id="btnStop">
+              <ha-icon icon="mdi:stop" style="--mdc-icon-size:14px;display:block;margin-bottom:2px;color:inherit;"></ha-icon>
+              Stop
+            </button>
+          </div>
+        </div>
+      </ha-card>
+      ${this._styles()}
+    `;
+
+    // Cache elements
+    this._els = {
+      iconBg: this.shadowRoot.getElementById("iconBg"),
+      ring1: this.shadowRoot.getElementById("ring1"),
+      ring2: this.shadowRoot.getElementById("ring2"),
+      cardName: this.shadowRoot.getElementById("cardName"),
+      statusLabel: this.shadowRoot.getElementById("statusLabel"),
+      doorLabel: this.shadowRoot.getElementById("doorLabel"),
+      progressSection: this.shadowRoot.getElementById("progressSection"),
+      progressBar: this.shadowRoot.getElementById("progressBar"),
+      progressPct: this.shadowRoot.getElementById("progressPct"),
+      progressEta: this.shadowRoot.getElementById("progressEta"),
+      programSelect: this.shadowRoot.getElementById("programSelect"),
+      btnSmart: this.shadowRoot.getElementById("btnSmart"),
+      btnStart: this.shadowRoot.getElementById("btnStart"),
+      btnStop: this.shadowRoot.getElementById("btnStop"),
+      buttonsRow: this.shadowRoot.getElementById("buttonsRow"),
+    };
+
+    // Update grid columns based on smart button visibility
+    this._els.buttonsRow.style.gridTemplateColumns = showSmart ? "1fr 1fr 1fr" : "1fr 1fr";
+
+    // Wire button events ONCE
+    this._els.programSelect.addEventListener("change", (e) => {
+      e.stopPropagation();
+      if (!this._hass || !this._config.program_entity) return;
+      this._hass.callService("select", "select_option", {
+        entity_id: this._config.program_entity,
+        option: e.target.value,
+      });
+    });
+
+    this._els.btnSmart.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!this._hass || !this._config.smart_entity) return;
+      this._hass.callService("input_boolean", "toggle", {
+        entity_id: this._config.smart_entity,
+      });
+    });
+
+    this._els.btnStart.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!this._hass || !this._config.start_entity) return;
+      this._hass.callService("button", "press", {
+        entity_id: this._config.start_entity,
+      });
+    });
+
+    this._els.btnStop.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!this._hass || !this._config.stop_entity) return;
+      this._hass.callService("button", "press", {
+        entity_id: this._config.stop_entity,
+      });
+    });
+  }
+
+  _styles() {
+    return `<style>
+      :host { display:block; }
+      ha-card {
+        background: none;
+        border-radius: 28px;
+        overflow: hidden;
+        backdrop-filter: blur(3px) saturate(120%);
+        -webkit-backdrop-filter: blur(3px) saturate(120%);
+        box-shadow:
+          inset 0 1px 2px rgba(255,255,255,0.35),
+          inset 0 2px 4px rgba(0,0,0,0.15),
+          0 2px 6px rgba(0,0,0,0.45);
+        padding: 0 !important;
+      }
+      .dw {
+        position: relative;
+        padding: 14px 14px 13px;
+        font-family: var(--primary-font-family, sans-serif);
+        color: #fff;
+        box-sizing: border-box;
+        background: transparent;
+      }
+      .dw-top {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        margin-bottom: 12px;
+      }
+      .dw-iconwrap {
+        position: relative;
+        width: 48px; height: 48px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .dw-icon-bg {
+        width: 42px; height: 42px;
+        border-radius: 11px;
+        border: 1px solid;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all .5s;
+      }
+      .dw-spin { animation: dw-wobble 1.8s ease-in-out infinite; }
+      @keyframes dw-wobble {
+        0%,100% { transform: rotate(0) scale(1); }
+        25% { transform: rotate(-8deg) scale(1.07); }
+        75% { transform: rotate(8deg) scale(1.07); }
+      }
+      .dw-ring {
+        position: absolute;
+        inset: -4px;
+        border-radius: 15px;
+        border: 1.5px solid rgba(2,111,161,0.5);
+        animation: dw-ripple 2.4s ease-out infinite;
+      }
+      .dw-ring2 { animation-delay: 1.2s; }
+      @keyframes dw-ripple {
+        0% { opacity: .8; transform: scale(.8); }
+        100% { opacity: 0; transform: scale(1.65); }
+      }
+      .dw-info {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .dw-name {
+        font-size: 14px;
+        font-weight: 700;
+        color: rgba(255,255,255,.92);
+      }
+      .dw-st {
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: .02em;
+      }
+      .dw-deur {
+        font-size: 10.5px;
+        font-weight: 500;
+        letter-spacing: .02em;
+        margin-top: 1px;
+      }
+      .dw-progress { margin-bottom: 11px; }
+      .dw-bar-bg {
+        height: 5px;
+        background: rgba(255,255,255,.12);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      .dw-bar {
+        height: 100%;
+        background: linear-gradient(90deg, #014d73, #026FA1, #014d73);
+        background-size: 200%;
+        border-radius: 6px;
+        animation: dw-shimmer 2.5s linear infinite;
+        transition: width 1.5s ease;
+      }
+      @keyframes dw-shimmer {
+        0% { background-position: 200%; }
+        100% { background-position: -200%; }
+      }
+      .dw-barrow {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 5px;
+        font-size: 11px;
+      }
+      .dw-pct { color: #026FA1; font-weight: 700; }
+      .dw-eta { color: rgba(255,255,255,.45); }
+      .dw-eta strong { color: rgba(255,255,255,.85); }
+
+      .dw-selrow {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        background: rgba(255,255,255,.08);
+        border: 1px solid rgba(255,255,255,.13);
+        border-radius: 10px;
+        padding: 7px 9px;
+        margin-bottom: 9px;
+      }
+      .dw-sel {
+        flex: 1;
+        background: transparent;
+        border: none;
+        color: rgba(255,255,255,.88);
+        font-size: 12.5px;
+        font-weight: 500;
+        outline: none;
+        cursor: pointer;
+        -webkit-appearance: none;
+        appearance: none;
+        font-family: inherit;
+      }
+      .dw-sel option { background: #2a2d35; color: #fff; }
+
+      .dw-btns {
+        display: grid;
+        gap: 7px;
+      }
+      .dw-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid;
+        border-radius: 10px;
+        padding: 9px 4px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: opacity .15s, transform .12s;
+        letter-spacing: .02em;
+        line-height: 1.3;
+        font-family: inherit;
+        background: none;
+      }
+      .dw-btn:hover { opacity: .82; }
+      .dw-btn:active { transform: scale(.91); opacity: .55; }
+      .dw-smart {
+        background: rgba(255,255,255,.07);
+        border-color: rgba(255,255,255,.14);
+        color: rgba(255,255,255,.6);
+      }
+      .dw-smart-on {
+        background: rgba(2,111,161,.14);
+        border-color: rgba(2,111,161,.32);
+        color: #026FA1;
+      }
+      .dw-start {
+        background: rgba(76,175,133,.14);
+        border-color: rgba(76,175,133,.28);
+        color: #4caf85;
+      }
+      .dw-stop {
+        background: rgba(239,112,112,.10);
+        border-color: rgba(239,112,112,.22);
+        color: #ef7070;
+      }
+    </style>`;
+  }
+
+  /* --- Update values only --- */
+  _update() {
+    if (!this._els || !this._hass) return;
+
+    // Name
+    this._els.cardName.textContent = this._config.name || "Vaatwasser";
+
+    // Status
+    const statusEntity = this._config.status_entity;
+    const statusObj = statusEntity ? this._hass.states[statusEntity] : null;
+    const status = statusObj ? statusObj.state : "inactive";
+    const isRun = status === "run";
+    const statusLabel = DW_STATUS[status] || status;
+
+    // Smart
+    const smartEntity = this._config.smart_entity;
+    const smartObj = smartEntity ? this._hass.states[smartEntity] : null;
+    const smartOn = smartObj ? smartObj.state === "on" : false;
+
+    // Colors based on status
+    let sc, ic, ibb, ibd;
+    if (isRun) {
+      sc = "#026FA1"; ic = "#026FA1";
+      ibb = "rgba(2,111,161,0.15)"; ibd = "rgba(2,111,161,0.30)";
+    } else if (status === "finished") {
+      sc = "#66bb6a"; ic = "#66bb6a";
+      ibb = "rgba(102,187,106,0.12)"; ibd = "rgba(102,187,106,0.25)";
+    } else if (status === "error" || status === "actionrequired") {
+      sc = "#ef5350"; ic = "#ef5350";
+      ibb = "rgba(239,83,80,0.12)"; ibd = "rgba(239,83,80,0.25)";
+    } else if (smartOn && status === "ready") {
+      sc = "#ffa726"; ic = "#ffa726";
+      ibb = "rgba(255,167,38,0.12)"; ibd = "rgba(255,167,38,0.28)";
+    } else {
+      sc = "rgba(255,255,255,0.38)"; ic = "rgba(255,255,255,0.50)";
+      ibb = "rgba(255,255,255,0.07)"; ibd = "rgba(255,255,255,0.12)";
+    }
+
+    this._els.statusLabel.textContent = statusLabel;
+    this._els.statusLabel.style.color = sc;
+
+    // Icon
+    this._els.iconBg.style.background = ibb;
+    this._els.iconBg.style.borderColor = ibd;
+    this._els.iconBg.style.color = ic;
+    this._els.iconBg.style.filter = isRun ? "drop-shadow(0 0 7px rgba(2,111,161,.55))" : "";
+    this._els.iconBg.classList.toggle("dw-spin", isRun);
+
+    // Rings
+    this._els.ring1.style.display = isRun ? "" : "none";
+    this._els.ring2.style.display = isRun ? "" : "none";
+
+    // Door
+    if (this._config.show_door && this._config.door_entity) {
+      this._els.doorLabel.style.display = "";
+      const doorObj = this._hass.states[this._config.door_entity];
+      const doorState = doorObj ? doorObj.state : "";
+      const doorOpen = ["open", "Open", "on"].includes(doorState);
+      this._els.doorLabel.textContent = doorOpen ? "Klep geopend!" : "Klep gesloten";
+      this._els.doorLabel.style.color = doorOpen ? "#ef5350" : "rgba(255,255,255,0.35)";
+    } else {
+      this._els.doorLabel.style.display = "none";
+    }
+
+    // Progress
+    if (isRun) {
+      this._els.progressSection.style.display = "";
+      const progEntity = this._config.progress_entity;
+      const progObj = progEntity ? this._hass.states[progEntity] : null;
+      const progress = progObj ? Math.round(parseFloat(progObj.state) || 0) : 0;
+      this._els.progressBar.style.width = progress + "%";
+      this._els.progressPct.textContent = progress + "%";
+
+      // ETA
+      const etaEntity = this._config.remaining_time_entity;
+      const etaObj = etaEntity ? this._hass.states[etaEntity] : null;
+      if (etaObj && !["unknown", "unavailable", "none", ""].includes(etaObj.state)) {
+        try {
+          const ts = new Date(etaObj.state);
+          if (!isNaN(ts)) {
+            const hh = String(ts.getHours()).padStart(2, "0");
+            const mm = String(ts.getMinutes()).padStart(2, "0");
+            this._els.progressEta.innerHTML = `Klaar om <strong>${hh}:${mm}</strong>`;
+          } else {
+            this._els.progressEta.innerHTML = `Resterend: <strong>${etaObj.state}</strong>`;
+          }
+        } catch (e) {
+          this._els.progressEta.innerHTML = `Resterend: <strong>${etaObj.state}</strong>`;
+        }
+      } else {
+        this._els.progressEta.textContent = "";
+      }
+    } else {
+      this._els.progressSection.style.display = "none";
+    }
+
+    // Program select — rebuild options from HA state
+    const progEntity = this._config.program_entity;
+    const progObj = progEntity ? this._hass.states[progEntity] : null;
+    if (progObj) {
+      const options = progObj.attributes.options || [];
+      const current = progObj.state;
+      const select = this._els.programSelect;
+      // Only rebuild if options changed
+      const optKey = options.join("|");
+      if (select.dataset.optKey !== optKey) {
+        select.innerHTML = options.map((opt) => {
+          const label = this._formatProgramName(opt);
+          return `<option value="${opt}"${opt === current ? " selected" : ""}>${label}</option>`;
+        }).join("");
+        select.dataset.optKey = optKey;
+      } else {
+        select.value = current;
+      }
+    }
+
+    // Smart button state
+    if (this._config.show_smart) {
+      this._els.btnSmart.style.display = "";
+      this._els.btnSmart.classList.toggle("dw-smart-on", smartOn);
+      this._els.buttonsRow.style.gridTemplateColumns = "1fr 1fr 1fr";
+    } else {
+      this._els.btnSmart.style.display = "none";
+      this._els.buttonsRow.style.gridTemplateColumns = "1fr 1fr";
+    }
+  }
+
+  _formatProgramName(raw) {
+    // Convert "dishcare_dishwasher_program_eco_50" → "Eco 50"
+    const cleaned = raw
+      .replace(/^dishcare_dishwasher_program_/i, "")
+      .replace(/^bsh[._]dishcare[._]program[._]/i, "")
+      .replace(/_/g, " ");
+    // Capitalize first letter
+    return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  }
+}
+
+customElements.define("ultimate-dishwasher-card", UltimateDishwasherCard);
+
+/* ============================================================
+   REGISTER WITH HA
+   ============================================================ */
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "ultimate-dishwasher-card",
+  name: "Ultimate Dishwasher Card",
+  description:
+    "Een complete vaatwasserkaart met status, voortgang, programmakeuze en bediening.",
+  preview: true,
+  documentationURL: "https://github.com/Sven2410/ultimate-dishwasher-card",
+});
+
+console.info(
+  "%c ULTIMATE-DISHWASHER-CARD %c v1.0.0 ",
+  "color:#fff;background:#026FA1;font-weight:bold;padding:2px 6px;border-radius:4px 0 0 4px;",
+  "color:#026FA1;background:#f0f0f0;font-weight:bold;padding:2px 6px;border-radius:0 4px 4px 0;"
+);
