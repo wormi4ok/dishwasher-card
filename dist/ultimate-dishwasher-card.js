@@ -3,7 +3,7 @@
  * A custom Lovelace card for Home Assistant
  * Full dishwasher control with status, progress, program selection and buttons
  *
- * Version: 1.0.1
+ * Version: 1.0.2
  */
 
 /* ============================================================
@@ -736,12 +736,64 @@ class UltimateDishwasherCard extends HTMLElement {
   }
 
   _formatProgramName(raw) {
-    // Convert "dishcare_dishwasher_program_eco_50" → "Eco 50"
-    const cleaned = raw
-      .replace(/^dishcare_dishwasher_program_/i, "")
-      .replace(/^bsh[._]dishcare[._]program[._]/i, "")
-      .replace(/_/g, " ");
-    // Capitalize first letter
+    const NL_PROGRAMS = {
+      "eco50":           "Eco 50°C",
+      "eco_50":          "Eco 50°C",
+      "auto1":           "Auto 35-45°",
+      "auto_1":          "Auto 35-45°",
+      "auto2":           "Auto 45-65°",
+      "auto_2":          "Auto 45-65°",
+      "auto3":           "Auto 65-75°",
+      "auto_3":          "Auto 65-75°",
+      "intensiv70":      "Intensief 70°C",
+      "intensiv_70":     "Intensief 70°C",
+      "intensiv45":      "Intensief 45°C",
+      "intensiv_45":     "Intensief 45°C",
+      "kurz60":          "Speed 60°C",
+      "kurz_60":         "Speed 60°C",
+      "quick45":         "Snel 45°C",
+      "quick_45":        "Snel 45°C",
+      "quick65":         "Snel 65°C",
+      "quick_65":        "Snel 65°C",
+      "nightwash":       "Nachtwas",
+      "night_wash":      "Nachtwas",
+      "machinecare":     "Machineonderhoud",
+      "machine_care":    "Machineonderhoud",
+      "prerinse":        "Voorspoelen",
+      "pre_rinse":       "Voorspoelen",
+      "normal45":        "Normaal 45°C",
+      "normal_45":       "Normaal 45°C",
+      "normal65":        "Normaal 65°C",
+      "normal_65":       "Normaal 65°C",
+      "glas40":          "Glas 40°C",
+      "glass40":         "Glas 40°C",
+      "glas_40":         "Glas 40°C",
+      "glass_40":        "Glas 40°C",
+      "silence50":       "Stil 50°C",
+      "silence_50":      "Stil 50°C",
+      "super60":         "Super 60°C",
+      "super_60":        "Super 60°C",
+      "expresssparkle65":      "Express Sparkle 65°C",
+      "express_sparkle_65":    "Express Sparkle 65°C",
+    };
+
+    // Strip all known prefixes (dot and underscore variants)
+    const stripped = raw
+      .replace(/^(dishcare[._]dishwasher[._]program[._]|bsh[._]common[._]program[._]|dishcare\.dishwasher\.program\.|BSH\.Common\.Program\.)/i, "")
+      .toLowerCase()
+      .replace(/[._]/g, "");
+
+    // Also try with underscores preserved
+    const strippedUnderscore = raw
+      .replace(/^(dishcare[._]dishwasher[._]program[._]|bsh[._]common[._]program[._])/i, "")
+      .toLowerCase();
+
+    // Look up in map
+    if (NL_PROGRAMS[stripped]) return NL_PROGRAMS[stripped];
+    if (NL_PROGRAMS[strippedUnderscore]) return NL_PROGRAMS[strippedUnderscore];
+
+    // Fallback: clean up raw name
+    const cleaned = strippedUnderscore.replace(/_/g, " ");
     return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
   }
 }
@@ -762,7 +814,7 @@ window.customCards.push({
 });
 
 console.info(
-  "%c ULTIMATE-DISHWASHER-CARD %c v1.0.1 ",
+  "%c ULTIMATE-DISHWASHER-CARD %c v1.0.2 ",
   "color:#fff;background:#026FA1;font-weight:bold;padding:2px 6px;border-radius:4px 0 0 4px;",
   "color:#026FA1;background:#f0f0f0;font-weight:bold;padding:2px 6px;border-radius:0 4px 4px 0;"
 );
