@@ -3,7 +3,7 @@
  * A custom Lovelace card for Home Assistant
  * Full dishwasher control with status, progress, program selection and buttons
  *
- * Version: 1.0.0
+ * Version: 1.0.1
  */
 
 /* ============================================================
@@ -108,18 +108,14 @@ class UltimateDishwasherCardEditor extends HTMLElement {
         <ha-entity-picker id="status_entity" allow-custom-entity></ha-entity-picker>
       </div>
       <div class="row">
-        <label>Voortgang sensor</label>
+        <label>Voortgang / Resterende tijd sensor</label>
         <ha-entity-picker id="progress_entity" allow-custom-entity></ha-entity-picker>
-      </div>
-      <div class="row">
-        <label>Resterende tijd sensor</label>
-        <ha-entity-picker id="remaining_time_entity" allow-custom-entity></ha-entity-picker>
       </div>
 
       <div class="section-title">Bediening</div>
 
       <div class="row">
-        <label>Programma selector (select entity)</label>
+        <label>Programma selector</label>
         <ha-entity-picker id="program_entity" allow-custom-entity></ha-entity-picker>
       </div>
       <div class="row">
@@ -166,17 +162,21 @@ class UltimateDishwasherCardEditor extends HTMLElement {
       this._fireChanged();
     });
 
-    // --- Wire entity pickers ---
-    const pickers = [
-      "status_entity", "progress_entity", "remaining_time_entity",
-      "program_entity", "start_entity", "stop_entity",
-      "door_entity", "smart_entity",
-    ];
-    pickers.forEach((key) => {
+    // --- Wire entity pickers with domain filters ---
+    const pickerConfig = {
+      status_entity:    ["sensor"],
+      progress_entity:  ["sensor"],
+      program_entity:   ["select"],
+      start_entity:     ["button"],
+      stop_entity:      ["button"],
+      door_entity:      ["sensor", "binary_sensor"],
+      smart_entity:     ["input_boolean"],
+    };
+    Object.entries(pickerConfig).forEach(([key, domains]) => {
       const picker = this.shadowRoot.getElementById(key);
       picker.hass = this._hass;
       picker.value = this._val(key);
-      picker.includeDomains = ["sensor", "select", "button", "input_boolean", "binary_sensor"];
+      picker.includeDomains = domains;
       picker.addEventListener("value-changed", (ev) => {
         if (ev.detail.value !== this._val(key)) {
           this._config = { ...this._config, [key]: ev.detail.value };
@@ -217,7 +217,7 @@ class UltimateDishwasherCardEditor extends HTMLElement {
     if (nameField) nameField.value = this._val("name", "");
 
     [
-      "status_entity", "progress_entity", "remaining_time_entity",
+      "status_entity", "progress_entity",
       "program_entity", "start_entity", "stop_entity",
       "door_entity", "smart_entity",
     ].forEach((key) => {
@@ -268,7 +268,6 @@ class UltimateDishwasherCard extends HTMLElement {
       name: "Vaatwasser",
       status_entity: "",
       progress_entity: "",
-      remaining_time_entity: "",
       program_entity: "",
       start_entity: "",
       stop_entity: "",
@@ -662,32 +661,43 @@ class UltimateDishwasherCard extends HTMLElement {
       this._els.doorLabel.style.display = "none";
     }
 
-    // Progress
+    // Progress — auto-detect: number 0-100 = percentage, timestamp = end time, other = remaining text
     if (isRun) {
       this._els.progressSection.style.display = "";
-      const progEntity = this._config.progress_entity;
-      const progObj = progEntity ? this._hass.states[progEntity] : null;
-      const progress = progObj ? Math.round(parseFloat(progObj.state) || 0) : 0;
-      this._els.progressBar.style.width = progress + "%";
-      this._els.progressPct.textContent = progress + "%";
+      const progressEntity = this._config.progress_entity;
+      const progressObj = progressEntity ? this._hass.states[progressEntity] : null;
 
-      // ETA
-      const etaEntity = this._config.remaining_time_entity;
-      const etaObj = etaEntity ? this._hass.states[etaEntity] : null;
-      if (etaObj && !["unknown", "unavailable", "none", ""].includes(etaObj.state)) {
-        try {
-          const ts = new Date(etaObj.state);
-          if (!isNaN(ts)) {
-            const hh = String(ts.getHours()).padStart(2, "0");
-            const mm = String(ts.getMinutes()).padStart(2, "0");
-            this._els.progressEta.innerHTML = `Klaar om <strong>${hh}:${mm}</strong>`;
-          } else {
-            this._els.progressEta.innerHTML = `Resterend: <strong>${etaObj.state}</strong>`;
+      if (progressObj && !["unknown", "unavailable", "none", ""].includes(progressObj.state)) {
+        const numVal = parseFloat(progressObj.state);
+
+        if (!isNaN(numVal) && numVal >= 0 && numVal <= 100) {
+          // It's a percentage (0-100)
+          const pct = Math.round(numVal);
+          this._els.progressBar.style.width = pct + "%";
+          this._els.progressPct.textContent = pct + "%";
+          this._els.progressEta.textContent = "";
+        } else {
+          // Try as timestamp / end time
+          this._els.progressBar.style.width = "100%";
+          try {
+            const ts = new Date(progressObj.state);
+            if (!isNaN(ts.getTime())) {
+              const hh = String(ts.getHours()).padStart(2, "0");
+              const mm = String(ts.getMinutes()).padStart(2, "0");
+              this._els.progressPct.textContent = "";
+              this._els.progressEta.innerHTML = `Klaar om <strong>${hh}:${mm}</strong>`;
+            } else {
+              this._els.progressPct.textContent = "";
+              this._els.progressEta.innerHTML = `Resterend: <strong>${progressObj.state}</strong>`;
+            }
+          } catch (e) {
+            this._els.progressPct.textContent = "";
+            this._els.progressEta.innerHTML = `Resterend: <strong>${progressObj.state}</strong>`;
           }
-        } catch (e) {
-          this._els.progressEta.innerHTML = `Resterend: <strong>${etaObj.state}</strong>`;
         }
       } else {
+        this._els.progressBar.style.width = "0%";
+        this._els.progressPct.textContent = "";
         this._els.progressEta.textContent = "";
       }
     } else {
@@ -695,11 +705,11 @@ class UltimateDishwasherCard extends HTMLElement {
     }
 
     // Program select — rebuild options from HA state
-    const progEntity = this._config.program_entity;
-    const progObj = progEntity ? this._hass.states[progEntity] : null;
-    if (progObj) {
-      const options = progObj.attributes.options || [];
-      const current = progObj.state;
+    const programEntity = this._config.program_entity;
+    const programObj = programEntity ? this._hass.states[programEntity] : null;
+    if (programObj) {
+      const options = programObj.attributes.options || [];
+      const current = programObj.state;
       const select = this._els.programSelect;
       // Only rebuild if options changed
       const optKey = options.join("|");
@@ -752,7 +762,7 @@ window.customCards.push({
 });
 
 console.info(
-  "%c ULTIMATE-DISHWASHER-CARD %c v1.0.0 ",
+  "%c ULTIMATE-DISHWASHER-CARD %c v1.0.1 ",
   "color:#fff;background:#026FA1;font-weight:bold;padding:2px 6px;border-radius:4px 0 0 4px;",
   "color:#026FA1;background:#f0f0f0;font-weight:bold;padding:2px 6px;border-radius:0 4px 4px 0;"
 );
