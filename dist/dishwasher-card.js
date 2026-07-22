@@ -1,30 +1,210 @@
 /**
- * Ultimate Dishwasher Card
+ * Dishwasher Card
  * A custom Lovelace card for Home Assistant
  * Full dishwasher control with status, progress, program selection and buttons
  *
- * Version: 1.0.3
+ * Version: 1.1.0
  */
 
-/* ============================================================
-   STATUS LABELS
-   ============================================================ */
-const DW_STATUS = {
-  inactive:       "Uit",
-  ready:          "Klaar om te starten",
-  delayedstart:   "Uitgesteld",
-  run:            "Bezig",
-  pause:          "Gepauzeerd",
-  actionrequired: "Actie vereist",
-  finished:       "Gereed",
-  error:          "Fout",
-  aborting:       "Afbreken",
+/* Follows the Home Assistant UI language (hass.language), English for unknown. */
+const TRANSLATIONS = {
+  en: {
+    status: {
+      inactive:       "Off",
+      ready:          "Ready to start",
+      delayedstart:   "Delayed start",
+      run:            "Running",
+      pause:          "Paused",
+      actionrequired: "Action required",
+      finished:       "Finished",
+      error:          "Error",
+      aborting:       "Aborting",
+    },
+    ui: {
+      name:       "Dishwasher",
+      start:      "Start",
+      stop:       "Stop",
+      smart:      "Smart",
+      doorOpen:   "Flap open!",
+      doorClosed: "Flap closed",
+      readyAt:    "Ready at",
+      remaining:  "Remaining",
+      description:"A complete dishwasher card with status, progress, program selection and control.",
+    },
+    editor: {
+      name:            "Name",
+      namePlaceholder: "e.g. Dishwasher",
+      sensors:         "Sensors",
+      statusSensor:    "Status sensor",
+      remainingSensor: "Remaining time sensor",
+      progressSensor:  "Progress sensor (optional, 0-100%)",
+      controls:        "Controls",
+      programSelector: "Program selector",
+      startButton:     "Start / Pause button",
+      stopButton:      "Stop button",
+      optional:        "Optional",
+      doorToggle:      "Flap / door sensor",
+      doorSensor:      "Flap sensor",
+      smartToggle:     "Smart control button",
+      smartEntity:     "Smart switching entity (input_boolean)",
+    },
+    program: {
+      eco50:            "Eco 50°C",
+      auto1:            "Auto 35-45°",
+      auto2:            "Auto 45-65°",
+      auto3:            "Auto 65-75°",
+      intensiv70:       "Intensive 70°C",
+      intensiv45:       "Intensive 45°C",
+      kurz60:           "Speed 60°C",
+      quick45:          "Quick 45°C",
+      quick65:          "Quick 65°C",
+      nightwash:        "Night wash",
+      machinecare:      "Machine care",
+      prerinse:         "Pre-rinse",
+      normal45:         "Normal 45°C",
+      normal65:         "Normal 65°C",
+      glas40:           "Glass 40°C",
+      glass40:          "Glass 40°C",
+      silence50:        "Silent 50°C",
+      super60:          "Super 60°C",
+      expresssparkle65: "Express Sparkle 65°C",
+    },
+  },
+
+  ru: {
+    status: {
+      inactive:       "Выключено",
+      ready:          "Готово к запуску",
+      delayedstart:   "Отложенный старт",
+      run:            "Работает",
+      pause:          "Пауза",
+      actionrequired: "Требуется действие",
+      finished:       "Готово",
+      error:          "Ошибка",
+      aborting:       "Отмена",
+    },
+    ui: {
+      name:       "Посудомойка",
+      start:      "Старт",
+      stop:       "Стоп",
+      smart:      "Смарт",
+      doorOpen:   "Дверца открыта!",
+      doorClosed: "Дверца закрыта",
+      readyAt:    "Готово в",
+      remaining:  "Осталось",
+      description:"Карточка посудомоечной машины со статусом, прогрессом, выбором программы и управлением.",
+    },
+    editor: {
+      name:            "Название",
+      namePlaceholder: "напр. Посудомойка",
+      sensors:         "Датчики",
+      statusSensor:    "Датчик статуса",
+      remainingSensor: "Датчик оставшегося времени",
+      progressSensor:  "Датчик прогресса (опционально, 0-100%)",
+      controls:        "Управление",
+      programSelector: "Выбор программы",
+      startButton:     "Кнопка Старт / Пауза",
+      stopButton:      "Кнопка Стоп",
+      optional:        "Опционально",
+      doorToggle:      "Датчик дверцы (вкл/выкл)",
+      doorSensor:      "Датчик дверцы",
+      smartToggle:     "Smart Toggle",
+      smartEntity:     "Smart Entity (input_boolean)",
+    },
+    program: {
+      eco50:            "Эко 50°C",
+      auto1:            "Авто 35-45°",
+      auto2:            "Авто 45-65°",
+      auto3:            "Авто 65-75°",
+      intensiv70:       "Интенсивная 70°C",
+      intensiv45:       "Интенсивная 45°C",
+      kurz60:           "Скоростная 60°C",
+      quick45:          "Быстрая 45°C",
+      quick65:          "Быстрая 65°C",
+      nightwash:        "Ночная мойка",
+      machinecare:      "Уход за машиной",
+      prerinse:         "Ополаскивание",
+      normal45:         "Обычная 45°C",
+      normal65:         "Обычная 65°C",
+      glas40:           "Стекло 40°C",
+      glass40:          "Стекло 40°C",
+      silence50:        "Тихая 50°C",
+      super60:          "Супер 60°C",
+      expresssparkle65: "Экспресс 65°C",
+    },
+  },
+
+  nl: {
+    status: {
+      inactive:       "Uit",
+      ready:          "Klaar om te starten",
+      delayedstart:   "Uitgesteld",
+      run:            "Bezig",
+      pause:          "Gepauzeerd",
+      actionrequired: "Actie vereist",
+      finished:       "Gereed",
+      error:          "Fout",
+      aborting:       "Afbreken",
+    },
+    ui: {
+      name:       "Vaatwasser",
+      start:      "Start",
+      stop:       "Stop",
+      smart:      "Slim",
+      doorOpen:   "Klep geopend!",
+      doorClosed: "Klep gesloten",
+      readyAt:    "Klaar om",
+      remaining:  "Resterend",
+      description:"Een complete vaatwasserkaart met status, voortgang, programmakeuze en bediening.",
+    },
+    editor: {
+      name:            "Naam",
+      namePlaceholder: "Bijv. Vaatwasser",
+      sensors:         "Sensoren",
+      statusSensor:    "Status sensor",
+      remainingSensor: "Resterende tijd sensor",
+      progressSensor:  "Voortgang sensor (optioneel, 0-100%)",
+      controls:        "Bediening",
+      programSelector: "Programma selector",
+      startButton:     "Start / Pauze knop",
+      stopButton:      "Stop knop",
+      optional:        "Optioneel",
+      doorToggle:      "Klep / deur sensor",
+      doorSensor:      "Klep sensor",
+      smartToggle:     "Slimme sturing knop",
+      smartEntity:     "Slim schakelen entity (input_boolean)",
+    },
+    program: {
+      eco50:            "Eco 50°C",
+      auto1:            "Auto 35-45°",
+      auto2:            "Auto 45-65°",
+      auto3:            "Auto 65-75°",
+      intensiv70:       "Intensief 70°C",
+      intensiv45:       "Intensief 45°C",
+      kurz60:           "Speed 60°C",
+      quick45:          "Snel 45°C",
+      quick65:          "Snel 65°C",
+      nightwash:        "Nachtwas",
+      machinecare:      "Machineonderhoud",
+      prerinse:         "Voorspoelen",
+      normal45:         "Normaal 45°C",
+      normal65:         "Normaal 65°C",
+      glas40:           "Glas 40°C",
+      glass40:          "Glas 40°C",
+      silence50:        "Stil 50°C",
+      super60:          "Super 60°C",
+      expresssparkle65: "Express Sparkle 65°C",
+    },
+  },
 };
 
-/* ============================================================
-   EDITOR
-   ============================================================ */
-class UltimateDishwasherCardEditor extends HTMLElement {
+function dwTranslate(hass) {
+  const raw = (hass && (hass.language || (hass.locale && hass.locale.language))) || "en";
+  const base = String(raw).split("-")[0].toLowerCase();
+  return TRANSLATIONS[base] || TRANSLATIONS.en;
+}
+
+class DishwasherCardEditor extends HTMLElement {
   constructor() {
     super();
     this._config = {};
@@ -53,6 +233,8 @@ class UltimateDishwasherCardEditor extends HTMLElement {
 
   _buildDOM() {
     if (!this._hass) return;
+
+    const t = dwTranslate(this._hass).editor;
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -97,68 +279,67 @@ class UltimateDishwasherCardEditor extends HTMLElement {
       </style>
 
       <div class="row">
-        <label>Naam</label>
-        <ha-textfield id="name" placeholder="Bijv. Vaatwasser"></ha-textfield>
+        <label>${t.name}</label>
+        <ha-textfield id="name" placeholder="${t.namePlaceholder}"></ha-textfield>
       </div>
 
-      <div class="section-title">Sensoren</div>
+      <div class="section-title">${t.sensors}</div>
 
       <div class="row">
-        <label>Status sensor</label>
+        <label>${t.statusSensor}</label>
         <ha-entity-picker id="status_entity" allow-custom-entity></ha-entity-picker>
       </div>
       <div class="row">
-        <label>Resterende tijd sensor</label>
+        <label>${t.remainingSensor}</label>
         <ha-entity-picker id="remaining_time_entity" allow-custom-entity></ha-entity-picker>
       </div>
       <div class="row">
-        <label>Voortgang sensor (optioneel, 0-100%)</label>
+        <label>${t.progressSensor}</label>
         <ha-entity-picker id="progress_entity" allow-custom-entity></ha-entity-picker>
       </div>
 
-      <div class="section-title">Bediening</div>
+      <div class="section-title">${t.controls}</div>
 
       <div class="row">
-        <label>Programma selector</label>
+        <label>${t.programSelector}</label>
         <ha-entity-picker id="program_entity" allow-custom-entity></ha-entity-picker>
       </div>
       <div class="row">
-        <label>Start / Pauze knop</label>
+        <label>${t.startButton}</label>
         <ha-entity-picker id="start_entity" allow-custom-entity></ha-entity-picker>
       </div>
       <div class="row">
-        <label>Stop knop</label>
+        <label>${t.stopButton}</label>
         <ha-entity-picker id="stop_entity" allow-custom-entity></ha-entity-picker>
       </div>
 
-      <div class="section-title">Optioneel</div>
+      <div class="section-title">${t.optional}</div>
 
       <div class="toggle-row" id="toggleDoorRow">
-        <label>Klep / deur sensor</label>
+        <label>${t.doorToggle}</label>
         <div class="toggle-switch">
           <input type="checkbox" id="show_door">
           <span class="toggle-slider"></span>
         </div>
       </div>
       <div class="row" id="row-door">
-        <label>Klep sensor</label>
+        <label>${t.doorSensor}</label>
         <ha-entity-picker id="door_entity" allow-custom-entity></ha-entity-picker>
       </div>
 
       <div class="toggle-row" id="toggleSmartRow">
-        <label>Slimme sturing knop</label>
+        <label>${t.smartToggle}</label>
         <div class="toggle-switch">
           <input type="checkbox" id="show_smart">
           <span class="toggle-slider"></span>
         </div>
       </div>
       <div class="row" id="row-smart">
-        <label>Slim schakelen entity (input_boolean)</label>
+        <label>${t.smartEntity}</label>
         <ha-entity-picker id="smart_entity" allow-custom-entity></ha-entity-picker>
       </div>
     `;
 
-    // --- Wire text field ---
     const nameField = this.shadowRoot.getElementById("name");
     nameField.value = this._val("name", "");
     nameField.addEventListener("change", (ev) => {
@@ -166,14 +347,13 @@ class UltimateDishwasherCardEditor extends HTMLElement {
       this._fireChanged();
     });
 
-    // --- Wire entity pickers with domain filters ---
     const pickerConfig = {
       status_entity:         ["sensor"],
       remaining_time_entity: ["sensor"],
       progress_entity:       ["sensor"],
       program_entity:        ["select"],
-      start_entity:          ["button"],
-      stop_entity:           ["button"],
+      start_entity:          ["button", "input_button", "select"],
+      stop_entity:           ["button", "input_button"],
       door_entity:           ["sensor", "binary_sensor"],
       smart_entity:          ["input_boolean"],
     };
@@ -190,7 +370,6 @@ class UltimateDishwasherCardEditor extends HTMLElement {
       });
     });
 
-    // --- Wire toggles ---
     this._wireToggle("show_door", "toggleDoorRow", "row-door");
     this._wireToggle("show_smart", "toggleSmartRow", "row-smart");
 
@@ -251,12 +430,9 @@ class UltimateDishwasherCardEditor extends HTMLElement {
     );
   }
 }
-customElements.define("ultimate-dishwasher-card-editor", UltimateDishwasherCardEditor);
+customElements.define("dishwasher-card-editor", DishwasherCardEditor);
 
-/* ============================================================
-   MAIN CARD
-   ============================================================ */
-class UltimateDishwasherCard extends HTMLElement {
+class DishwasherCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -265,12 +441,12 @@ class UltimateDishwasherCard extends HTMLElement {
   }
 
   static getConfigElement() {
-    return document.createElement("ultimate-dishwasher-card-editor");
+    return document.createElement("dishwasher-card-editor");
   }
 
   static getStubConfig() {
     return {
-      name: "Vaatwasser",
+      name: "",
       status_entity: "",
       remaining_time_entity: "",
       progress_entity: "",
@@ -299,7 +475,6 @@ class UltimateDishwasherCard extends HTMLElement {
     return 3;
   }
 
-  /* --- Build DOM once --- */
   _buildStructure() {
     const showDoor = this._config.show_door || false;
     const showSmart = this._config.show_smart || false;
@@ -307,7 +482,6 @@ class UltimateDishwasherCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <ha-card>
         <div class="dw">
-          <!-- HEADER -->
           <div class="dw-top">
             <div class="dw-iconwrap">
               <div class="dw-icon-bg" id="iconBg">
@@ -323,7 +497,6 @@ class UltimateDishwasherCard extends HTMLElement {
             </div>
           </div>
 
-          <!-- PROGRESS -->
           <div class="dw-progress" id="progressSection" style="display:none;">
             <div class="dw-bar-bg">
               <div class="dw-bar" id="progressBar" style="width:0%;"></div>
@@ -334,26 +507,24 @@ class UltimateDishwasherCard extends HTMLElement {
             </div>
           </div>
 
-          <!-- PROGRAM SELECT -->
           <div class="dw-selrow" id="programRow">
             <ha-icon icon="mdi:tune-variant" style="--mdc-icon-size:14px;color:rgba(255,255,255,0.4);flex-shrink:0;"></ha-icon>
             <select class="dw-sel" id="programSelect"></select>
             <ha-icon icon="mdi:chevron-down" style="--mdc-icon-size:13px;color:rgba(255,255,255,0.28);flex-shrink:0;pointer-events:none;"></ha-icon>
           </div>
 
-          <!-- BUTTONS -->
           <div class="dw-btns" id="buttonsRow">
             <button class="dw-btn dw-smart" id="btnSmart" style="display:${showSmart ? "" : "none"};">
               <ha-icon icon="mdi:lightning-bolt" style="--mdc-icon-size:14px;display:block;margin-bottom:2px;color:inherit;"></ha-icon>
-              Slim
+              <span id="btnSmartLabel"></span>
             </button>
             <button class="dw-btn dw-start" id="btnStart">
               <ha-icon icon="mdi:play" style="--mdc-icon-size:14px;display:block;margin-bottom:2px;color:inherit;"></ha-icon>
-              Start
+              <span id="btnStartLabel"></span>
             </button>
             <button class="dw-btn dw-stop" id="btnStop">
               <ha-icon icon="mdi:stop" style="--mdc-icon-size:14px;display:block;margin-bottom:2px;color:inherit;"></ha-icon>
-              Stop
+              <span id="btnStopLabel"></span>
             </button>
           </div>
         </div>
@@ -361,7 +532,6 @@ class UltimateDishwasherCard extends HTMLElement {
       ${this._styles()}
     `;
 
-    // Cache elements
     this._els = {
       iconBg: this.shadowRoot.getElementById("iconBg"),
       ring1: this.shadowRoot.getElementById("ring1"),
@@ -377,13 +547,15 @@ class UltimateDishwasherCard extends HTMLElement {
       btnSmart: this.shadowRoot.getElementById("btnSmart"),
       btnStart: this.shadowRoot.getElementById("btnStart"),
       btnStop: this.shadowRoot.getElementById("btnStop"),
+      btnSmartLabel: this.shadowRoot.getElementById("btnSmartLabel"),
+      btnStartLabel: this.shadowRoot.getElementById("btnStartLabel"),
+      btnStopLabel: this.shadowRoot.getElementById("btnStopLabel"),
       buttonsRow: this.shadowRoot.getElementById("buttonsRow"),
     };
 
-    // Update grid columns based on smart button visibility
     this._els.buttonsRow.style.gridTemplateColumns = showSmart ? "1fr 1fr 1fr" : "1fr 1fr";
 
-    // Wire button events ONCE
+    // Listeners wired once here; _update() only mutates values, never re-binds.
     this._els.programSelect.addEventListener("change", (e) => {
       e.stopPropagation();
       if (!this._hass || !this._config.program_entity) return;
@@ -403,19 +575,31 @@ class UltimateDishwasherCard extends HTMLElement {
 
     this._els.btnStart.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (!this._hass || !this._config.start_entity) return;
-      this._hass.callService("button", "press", {
-        entity_id: this._config.start_entity,
-      });
+      if (!this._hass) return;
+      // Dishwashers without a start button (e.g. Bosch/Home Connect) start by
+      // writing the selected program to an "active program" select entity.
+      const prog = this._config.program_entity && this._hass.states[this._config.program_entity];
+      this._activate(this._config.start_entity, prog ? prog.state : undefined);
     });
 
     this._els.btnStop.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (!this._hass || !this._config.stop_entity) return;
-      this._hass.callService("button", "press", {
-        entity_id: this._config.stop_entity,
-      });
+      this._activate(this._config.stop_entity);
     });
+  }
+
+  /* Press a button/input_button, or set a select option, depending on the entity's domain */
+  _activate(entityId, selectOption) {
+    if (!this._hass || !entityId) return;
+    const domain = entityId.split(".")[0];
+    if (domain === "select") {
+      if (selectOption == null || selectOption === "") return;
+      this._hass.callService("select", "select_option", { entity_id: entityId, option: selectOption });
+    } else if (domain === "input_button") {
+      this._hass.callService("input_button", "press", { entity_id: entityId });
+    } else {
+      this._hass.callService("button", "press", { entity_id: entityId });
+    }
   }
 
   _styles() {
@@ -603,26 +787,27 @@ class UltimateDishwasherCard extends HTMLElement {
     </style>`;
   }
 
-  /* --- Update values only --- */
   _update() {
     if (!this._els || !this._hass) return;
 
-    // Name
-    this._els.cardName.textContent = this._config.name || "Vaatwasser";
+    const t = dwTranslate(this._hass);
 
-    // Status
+    this._els.cardName.textContent = this._config.name || t.ui.name;
+
+    this._els.btnSmartLabel.textContent = t.ui.smart;
+    this._els.btnStartLabel.textContent = t.ui.start;
+    this._els.btnStopLabel.textContent = t.ui.stop;
+
     const statusEntity = this._config.status_entity;
     const statusObj = statusEntity ? this._hass.states[statusEntity] : null;
     const status = statusObj ? statusObj.state : "inactive";
     const isRun = status === "run";
-    const statusLabel = DW_STATUS[status] || status;
+    const statusLabel = t.status[status] || status;
 
-    // Smart
     const smartEntity = this._config.smart_entity;
     const smartObj = smartEntity ? this._hass.states[smartEntity] : null;
     const smartOn = smartObj ? smartObj.state === "on" : false;
 
-    // Colors based on status
     let sc, ic, ibb, ibd;
     if (isRun) {
       sc = "#026FA1"; ic = "#026FA1";
@@ -644,34 +829,29 @@ class UltimateDishwasherCard extends HTMLElement {
     this._els.statusLabel.textContent = statusLabel;
     this._els.statusLabel.style.color = sc;
 
-    // Icon
     this._els.iconBg.style.background = ibb;
     this._els.iconBg.style.borderColor = ibd;
     this._els.iconBg.style.color = ic;
     this._els.iconBg.style.filter = isRun ? "drop-shadow(0 0 7px rgba(2,111,161,.55))" : "";
     this._els.iconBg.classList.toggle("dw-spin", isRun);
 
-    // Rings
     this._els.ring1.style.display = isRun ? "" : "none";
     this._els.ring2.style.display = isRun ? "" : "none";
 
-    // Door
     if (this._config.show_door && this._config.door_entity) {
       this._els.doorLabel.style.display = "";
       const doorObj = this._hass.states[this._config.door_entity];
       const doorState = doorObj ? doorObj.state : "";
       const doorOpen = ["open", "Open", "on"].includes(doorState);
-      this._els.doorLabel.textContent = doorOpen ? "Klep geopend!" : "Klep gesloten";
+      this._els.doorLabel.textContent = doorOpen ? t.ui.doorOpen : t.ui.doorClosed;
       this._els.doorLabel.style.color = doorOpen ? "#ef5350" : "rgba(255,255,255,0.35)";
     } else {
       this._els.doorLabel.style.display = "none";
     }
 
-    // Progress
     if (isRun) {
       this._els.progressSection.style.display = "";
 
-      // Progress bar percentage (optional)
       const progEntity = this._config.progress_entity;
       const progObj = progEntity ? this._hass.states[progEntity] : null;
       if (progObj && !["unknown", "unavailable", "none", ""].includes(progObj.state)) {
@@ -684,7 +864,6 @@ class UltimateDishwasherCard extends HTMLElement {
         this._els.progressPct.textContent = "";
       }
 
-      // Remaining time / ETA
       const etaEntity = this._config.remaining_time_entity;
       const etaObj = etaEntity ? this._hass.states[etaEntity] : null;
       if (etaObj && !["unknown", "unavailable", "none", ""].includes(etaObj.state)) {
@@ -693,12 +872,12 @@ class UltimateDishwasherCard extends HTMLElement {
           if (!isNaN(ts.getTime())) {
             const hh = String(ts.getHours()).padStart(2, "0");
             const mm = String(ts.getMinutes()).padStart(2, "0");
-            this._els.progressEta.innerHTML = `Klaar om <strong>${hh}:${mm}</strong>`;
+            this._els.progressEta.innerHTML = `${t.ui.readyAt} <strong>${hh}:${mm}</strong>`;
           } else {
-            this._els.progressEta.innerHTML = `Resterend: <strong>${etaObj.state}</strong>`;
+            this._els.progressEta.innerHTML = `${t.ui.remaining}: <strong>${etaObj.state}</strong>`;
           }
         } catch (e) {
-          this._els.progressEta.innerHTML = `Resterend: <strong>${etaObj.state}</strong>`;
+          this._els.progressEta.innerHTML = `${t.ui.remaining}: <strong>${etaObj.state}</strong>`;
         }
       } else {
         this._els.progressEta.textContent = "";
@@ -707,7 +886,6 @@ class UltimateDishwasherCard extends HTMLElement {
       this._els.progressSection.style.display = "none";
     }
 
-    // Program select — rebuild options from HA state
     const programEntity = this._config.program_entity;
     const programObj = programEntity ? this._hass.states[programEntity] : null;
     if (programObj) {
@@ -718,7 +896,7 @@ class UltimateDishwasherCard extends HTMLElement {
       const optKey = options.join("|");
       if (select.dataset.optKey !== optKey) {
         select.innerHTML = options.map((opt) => {
-          const label = this._formatProgramName(opt);
+          const label = this._formatProgramName(opt, t.program);
           return `<option value="${opt}"${opt === current ? " selected" : ""}>${label}</option>`;
         }).join("");
         select.dataset.optKey = optKey;
@@ -727,7 +905,6 @@ class UltimateDishwasherCard extends HTMLElement {
       }
     }
 
-    // Smart button state
     if (this._config.show_smart) {
       this._els.btnSmart.style.display = "";
       this._els.btnSmart.classList.toggle("dw-smart-on", smartOn);
@@ -738,86 +915,40 @@ class UltimateDishwasherCard extends HTMLElement {
     }
   }
 
-  _formatProgramName(raw) {
-    const NL_PROGRAMS = {
-      "eco50":           "Eco 50°C",
-      "eco_50":          "Eco 50°C",
-      "auto1":           "Auto 35-45°",
-      "auto_1":          "Auto 35-45°",
-      "auto2":           "Auto 45-65°",
-      "auto_2":          "Auto 45-65°",
-      "auto3":           "Auto 65-75°",
-      "auto_3":          "Auto 65-75°",
-      "intensiv70":      "Intensief 70°C",
-      "intensiv_70":     "Intensief 70°C",
-      "intensiv45":      "Intensief 45°C",
-      "intensiv_45":     "Intensief 45°C",
-      "kurz60":          "Speed 60°C",
-      "kurz_60":         "Speed 60°C",
-      "quick45":         "Snel 45°C",
-      "quick_45":        "Snel 45°C",
-      "quick65":         "Snel 65°C",
-      "quick_65":        "Snel 65°C",
-      "nightwash":       "Nachtwas",
-      "night_wash":      "Nachtwas",
-      "machinecare":     "Machineonderhoud",
-      "machine_care":    "Machineonderhoud",
-      "prerinse":        "Voorspoelen",
-      "pre_rinse":       "Voorspoelen",
-      "normal45":        "Normaal 45°C",
-      "normal_45":       "Normaal 45°C",
-      "normal65":        "Normaal 65°C",
-      "normal_65":       "Normaal 65°C",
-      "glas40":          "Glas 40°C",
-      "glass40":         "Glas 40°C",
-      "glas_40":         "Glas 40°C",
-      "glass_40":        "Glas 40°C",
-      "silence50":       "Stil 50°C",
-      "silence_50":      "Stil 50°C",
-      "super60":         "Super 60°C",
-      "super_60":        "Super 60°C",
-      "expresssparkle65":      "Express Sparkle 65°C",
-      "express_sparkle_65":    "Express Sparkle 65°C",
-    };
-
-    // Strip all known prefixes (dot and underscore variants)
-    const stripped = raw
-      .replace(/^(dishcare[._]dishwasher[._]program[._]|bsh[._]common[._]program[._]|dishcare\.dishwasher\.program\.|BSH\.Common\.Program\.)/i, "")
+  _formatProgramName(raw, programs) {
+    // Normalize to a canonical key: strip integration prefixes, lowercase,
+    // drop dots/underscores (e.g. "eco_50" and "Eco50" -> "eco50").
+    const key = raw
+      .replace(/^(dishcare[._]dishwasher[._]program[._]|bsh[._]common[._]program[._])/i, "")
       .toLowerCase()
       .replace(/[._]/g, "");
 
-    // Also try with underscores preserved
-    const strippedUnderscore = raw
+    if (programs && programs[key]) return programs[key];
+
+    // Fallback: clean up the stripped raw name
+    const cleaned = raw
       .replace(/^(dishcare[._]dishwasher[._]program[._]|bsh[._]common[._]program[._])/i, "")
-      .toLowerCase();
-
-    // Look up in map
-    if (NL_PROGRAMS[stripped]) return NL_PROGRAMS[stripped];
-    if (NL_PROGRAMS[strippedUnderscore]) return NL_PROGRAMS[strippedUnderscore];
-
-    // Fallback: clean up raw name
-    const cleaned = strippedUnderscore.replace(/_/g, " ");
+      .toLowerCase()
+      .replace(/[._]/g, " ")
+      .trim();
     return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
   }
 }
 
-customElements.define("ultimate-dishwasher-card", UltimateDishwasherCard);
+customElements.define("dishwasher-card", DishwasherCard);
 
-/* ============================================================
-   REGISTER WITH HA
-   ============================================================ */
 window.customCards = window.customCards || [];
 window.customCards.push({
-  type: "ultimate-dishwasher-card",
-  name: "Ultimate Dishwasher Card",
+  type: "dishwasher-card",
+  name: "Dishwasher Card",
   description:
-    "Een complete vaatwasserkaart met status, voortgang, programmakeuze en bediening.",
+    "A dishwasher card with status, progress, program selection and control.",
   preview: true,
-  documentationURL: "https://github.com/Sven2410/ultimate-dishwasher-card",
+  documentationURL: "https://github.com/wormi4ok/dishwasher-card",
 });
 
 console.info(
-  "%c ULTIMATE-DISHWASHER-CARD %c v1.0.3 ",
+  "%c DISHWASHER-CARD %c v1.1.0 ",
   "color:#fff;background:#026FA1;font-weight:bold;padding:2px 6px;border-radius:4px 0 0 4px;",
   "color:#026FA1;background:#f0f0f0;font-weight:bold;padding:2px 6px;border-radius:0 4px 4px 0;"
 );
